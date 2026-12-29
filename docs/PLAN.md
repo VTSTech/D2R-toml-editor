@@ -92,11 +92,15 @@ Example files used as references:
       src/main.c            WinMain, CLI parsing, bootstrap
       src/util.c/.h         allocation helpers, string buffer, file IO, UTF-8<->UTF-16
       src/scan.c/.h         recursive directory scan for *.toml
-      src/sourcemap.c/.h    build a source map from the file text
+      src/sourcemap.c/.h    build a source map from the file text (value
+                            spans + the comment that documents each key)
       src/model.c/.h        parse + enumerate settings via libtoml
-      src/edit.c/.h         apply an edit (splice new value text), validate
+      src/edit.c/.h         apply an edit (splice new value text), validate;
+                            basic-string decode/encode for in-place string edits
       src/winui.c/.h        Win32 UI (not unit-tested headless)
-      src/manifest.rc       version info + embeds app.manifest
+      src/splash.c/.h       3-second startup splash (GDI+ from an RCDATA resource)
+      src/splash.jpg        the splash image (D2R logo, 800x450, from zockerheim.de)
+      src/toml-editor.rc    manifest + version info + the splash image
       src/app.manifest      comctl32 v6 dependency (visual styles)
       tests/test_util.h     CHECK helpers
       tests/test_scan.c, test_sourcemap.c, test_edit.c
@@ -127,6 +131,11 @@ A source map is built from the raw file text:
   `player-count.hotkeys[0].keys` for
   `[[player-count.hotkeys]]` with `keys = "Shift+1"` inside.
 - Blank lines and comment lines are left untouched.
+- Comment blocks above a key (plus a trailing comment on its line) are
+  recorded as the key's `comment` for the tooltip; a key without one
+  gets the comment of its table header (the block above `[table]` /
+  `[[array]]` plus its trailing comment). Each line's `#` and the one
+  space after it are stripped, lines are joined with `\r\n`.
 
 The model (libtoml) enumerates the same assignments; tests assert
 that every assignment the model finds has a source-map entry (and
@@ -142,10 +151,14 @@ blank lines, table headers, other keys — is byte-identical.
 
 ## 6. UI design (Win32)
 
-Main window (`CreateWindowExW`, `WS_OVERLAPPEDWINDOW`, 980x640):
+Main window (`CreateWindowExW`, `WS_OVERLAPPEDWINDOW`, 1000x680), title
+`VTSTech's toml-editor - d2rloader config`:
 
-- Bottom row: a status static (config root + file count), a Refresh
-  button and a Save button. Above it a tab control filling the rest.
+- Bottom band: a row with the status static (config root + file count),
+  the Refresh and Save buttons; under it two centred footer lines,
+  `Written by VTSTech` (muted) and `www.vts-tech.org` (gold; an `SS_NOTIFY`
+  static that opens the site when clicked). Above it a tab control
+  filling the rest.
 - Tab control (`SysTabControl32`): one tab per discovered file
   (label = relative path, `*` appended while the file has unsaved
   edits). A file that fails to parse still gets a tab; its rows show
@@ -158,11 +171,35 @@ Main window (`CreateWindowExW`, `WS_OVERLAPPEDWINDOW`, 980x640):
   Value. Rows = source-map entries in document order; the type comes
   from the libtoml model lookup; the value is the raw value text with
   line breaks collapsed for display.
-- Double-clicking a row opens a modal edit popup: a label (key path +
-  type), a multi-line edit control prefilled with the current raw
-  value, OK (default) and Cancel buttons. Enter = OK, Shift+Enter =
-  newline, Esc = Cancel. On OK the text is trimmed and handed to
-  `edit_apply`; the file is marked modified and the list reloads.
+- Editing by value type (double-click, Enter or F2 on a row):
+  - boolean: a checkbox drawn into the Value cell (`NM_CUSTOMDRAW`,
+    `CDRF_SKIPDEFAULT`); a click on it (hit-tested in the list subclass
+    with `LVM_SUBITEMHITTEST`), Space or Enter toggles the value.
+  - integer, float, string: an edit box (`ES_AUTOHSCROLL`, gold frame
+    painted in `WM_NCPAINT`) opens on the Value cell, no prompt. Enter
+    commits, Esc cancels, losing the focus commits. The commit/cancel
+    messages are posted with the box's `HWND`, so a stale message from a
+    closed box cannot act on a new one. A basic string edits as plain
+    text without its quotes and is re-quoted with `edit_encode_basic_string`
+    on commit; a literal or multi-line string edits as raw TOML.
+  - anything else (arrays, dates): the modal edit popup (label with key
+    path + type, multi-line edit control, OK / Cancel; Enter = OK,
+    Shift+Enter = newline, Esc = Cancel).
+  - Every edit goes through `app_apply_literal`: `edit_apply`, then a
+    check that the value keeps its type (a float may be written as an
+    integer), then the file is marked modified and the list reloads.
+- Tooltips: hovering a Key cell whose key has a comment shows it in a
+  custom dark tooltip window (gold edge, `CS_DROPSHADOW`) after 500 ms
+  (`SetTimer` in the list subclass, `_TrackMouseEvent` hides it when the
+  mouse leaves). The text is `SourceEntry.comment`: the comment lines
+  above the key plus a trailing comment, or, when the key has none, the
+  comment of its table header. A custom window instead of `LVS_EX_INFOTIP`
+  so it is dark like the rest and shows whether or not the label is
+  truncated.
+- Splash: `src/splash.c` shows the D2R logo (`src/splash.jpg`, RCDATA
+  resource 101, decoded with GDI+) for three seconds at startup, topmost
+  and non-activating; a click dismisses it, and it is dismissed before a
+  prompt it would cover.
 - Save writes the current file through `util_write_file_atomic`.
   Refresh rescans (asks first if any file has unsaved edits). Closing
   the window with unsaved edits asks Save all / discard / cancel.
@@ -206,10 +243,14 @@ CMakeLists.txt:
     (sorted, nested subdirectory included)
   - `test_sourcemap`: for each fixture, every assignment found by the
     libtoml model has a source-map span; specific checks on the
-    synthetic file (array-of-tables indexing, multi-line array span)
+    synthetic file (array-of-tables indexing, multi-line array span,
+    comment block + trailing comment, fallback to the header comment)
+    and on the real files (auction-house, d2rloader comments)
   - `test_edit`: edit a scalar and a multi-line array in memory, the
     result re-parses, only the value bytes differ; invalid literal and
-    unknown key are rejected; atomic file write round-trips
+    unknown key are rejected; atomic file write round-trips; basic-string
+    decode/encode (all escape kinds, unicode, round trip, spliced into a
+    document)
 
 Result (2026-12-29): 3/3 pass natively. The model / source-map
 bijection holds on every fixture (6, 10, 82, 2, 694, 23 and 11
@@ -232,8 +273,10 @@ Commands (from the project folder):
 - M1: core (scan, source map, model enumeration, edit + validate)
   — headless tests. DONE (skeleton).
 - M2: Win32 UI (tabs, list view, edit popup, save). Skeleton ran on
-  Windows (2026-12-29); the dark colour scheme and the re-parented list
-  view are compile-verified and await the next Windows run.
+  Windows (2026-12-29). Added since, compile-verified and awaiting the
+  next Windows run: the dark colour scheme, the re-parented list view,
+  checkboxes for booleans, in-place editing of numbers and strings, the
+  splash, key tooltips, the footer and the title.
 - M3: polish (DPI-aware layout, Refresh semantics, parse-error
   reporting, atomic save hardening).
 
@@ -248,11 +291,21 @@ Commands (from the project folder):
   multi-line, it is spliced verbatim).
 - The Win32 UI cannot be run in this VM (no wine); it is verified by
   the mingw compile and a DLL-import check only. VTSTech ran the first
-  skeleton on Windows (2026-12-29, bright system colours reported); the
-  dark colour scheme and the re-parented list view (double-click/Enter
-  editing) are not yet confirmed in a Windows session.
+  skeleton on Windows (2026-12-29, bright system colours reported);
+  everything added since (dark scheme, re-parented list view, checkbox,
+  in-place edit, splash, tooltips, footer) awaits a Windows run.
+- Tooltip comment rule: a key inherits the table header's comment when
+  it has none, so e.g. `auction-house.enabled` shows the header block
+  ("The plugin does its own HTTP..."). Pure decoration lines such as
+  `#====` are part of a block and show as written. Confirm this feels
+  right on the real files.
+- In-place edits are single-line; a basic string edited in place cannot
+  gain a newline (`\n` typed there is escaped to a literal backslash-n).
 - While the list's scrollbar thumb is dragged, the system's own light
   thumb shows until the button is released (the repaint happens on
   `WM_NCPAINT`).
+- The splash image is a 800x450 downscale of a 1280x720 JPEG from
+  zockerheim.de (VTSTech's pick); the first candidate (pngaaa.com) had
+  its checkerboard baked in and was dropped.
 - UTF-8 BOM: skipped by the source map.
 - Not DPI-aware yet (manifest only requests comctl32 v6).
