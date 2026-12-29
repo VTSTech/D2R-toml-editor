@@ -1,3 +1,5 @@
+<img width="986" height="673" alt="image" src="https://github.com/user-attachments/assets/c1d40da4-cc7c-4794-b384-02aa44c75098" />
+
 # toml-editor
 
 A small Win32 utility (C11, one `.exe`, no runtime DLLs) that edits every
