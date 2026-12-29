@@ -1,6 +1,8 @@
 # d2r-toml-editor — dynamically populated TOML editor plan
 
-Status: SCAFFOLDED (2026-12-29)
+Status: R1 (2026-12-29). Repository and releases:
+https://github.com/VTSTech/D2R-toml-editor (releases are tagged `R<n>`;
+`R0` was the first skeleton commit, `R1` the tagged release).
 
 Target: Windows x64, cross-compiled from Linux with mingw-w64
 (`mingw-x64.cmake`, same pattern as the plugin projects). The portable
@@ -155,10 +157,11 @@ Main window (`CreateWindowExW`, `WS_OVERLAPPEDWINDOW`, 1000x680), title
 `VTSTech's toml-editor - d2rloader config`:
 
 - Bottom band: a row with the status static (config root + file count),
-  the Refresh and Save buttons; under it two centred footer lines,
-  `Written by VTSTech` (muted) and `www.vts-tech.org` (gold; an `SS_NOTIFY`
-  static that opens the site when clicked). Above it a tab control
-  filling the rest.
+  the Refresh and Save buttons; under it three centred footer lines,
+  each on its own line: `Written by VTSTech` (muted), `www.vts-tech.org`
+  and `github.com/VTSTech/D2R-toml-editor` (gold `SS_NOTIFY` statics
+  that open the site / the repository when clicked). Above it a tab
+  control filling the rest.
 - Tab control (`SysTabControl32`): one tab per discovered file
   (label = relative path, `*` appended while the file has unsaved
   edits). A file that fails to parse still gets a tab; its rows show

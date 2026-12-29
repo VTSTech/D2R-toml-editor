@@ -50,6 +50,13 @@ for the folder.
   the edit is refused and the old value stays.
 - Keys inside `[[array-of-tables]]` are shown as `name[index].key`, e.g.
   `player-count.hotkeys[0].keys`.
+- Hover a Key cell: when the key has a TOML comment (the `#` lines above
+  it, a comment after the value, or both) it shows as a dark tooltip
+  after half a second. A key without a comment of its own shows the
+  comment of its table header.
+- Footer, each on its own centred line: `Written by VTSTech`,
+  `www.vts-tech.org`, `github.com/VTSTech/D2R-toml-editor` (the two
+  addresses open in the browser when clicked).
 - Save (Ctrl+S) writes the current file through `<file>.tmp` in the same
   folder and then replaces the original. Refresh (F5) rescans the folder.
 - A file that does not parse is listed with `?` types and cannot be

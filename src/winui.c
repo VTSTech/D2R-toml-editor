@@ -61,6 +61,7 @@
 #define IDC_INLINE_EDIT 1008
 #define IDC_FOOTER_NAME 1009
 #define IDC_FOOTER_URL 1010
+#define IDC_FOOTER_GITHUB 1011
 
 /* Posted by the in-place edit box (posted, not sent: the box is destroyed
  * while the message is handled). wParam = 1 returns the focus to the list. */
@@ -71,6 +72,12 @@
 #define POPUP_CLASS L"VTSTECH_TomlEditor_Popup"
 #define TOOLTIP_CLASS L"VTSTECH_TomlEditor_Tooltip"
 #define WINDOW_TITLE L"VTSTech's toml-editor - d2rloader config"
+
+/* Footer links: shown text and where a click goes. */
+#define SITE_TEXT L"www.vts-tech.org"
+#define SITE_URL L"https://www.vts-tech.org/"
+#define REPO_TEXT L"github.com/VTSTech/D2R-toml-editor"
+#define REPO_URL L"https://github.com/VTSTech/D2R-toml-editor"
 
 /* Tooltip for the comment that documents a key (list subclass timer). */
 #define TIP_TIMER_ID 2
@@ -118,7 +125,8 @@ typedef struct App {
 	HINSTANCE inst;
 	HFONT font;
 	HBRUSH br_bg, br_panel;
-	HWND wnd, tabs, list, save_btn, refresh_btn, status, footer_name, footer_url;
+	HWND wnd, tabs, list, save_btn, refresh_btn, status, footer_name, footer_url,
+	    footer_github;
 	HWND tip;          /* tooltip window, hidden until a key is hovered */
 	wchar_t *tip_text; /* its text (UTF-16) */
 	int tip_row;       /* key row the cursor is on, -1 when none */
@@ -1158,8 +1166,8 @@ static void app_layout(App *app)
 	int bottom = height - 6;
 
 	/* bottom band: a row with the status line and the buttons, then the
-	 * two footer lines */
-	int footer_top = bottom - 34;
+	 * three footer lines, each centred on its own line */
+	int footer_top = bottom - 51;
 	int row_top = footer_top - 6 - 26;
 	MoveWindow(app->tabs, 8, 8, width - 16, row_top - 16, TRUE);
 	MoveWindow(app->save_btn, width - 8 - 96, row_top, 96, 26, TRUE);
@@ -1167,6 +1175,7 @@ static void app_layout(App *app)
 	MoveWindow(app->status, 8, row_top + 4, width - 16 - 2 * 96 - 6 - 8, 20, TRUE);
 	MoveWindow(app->footer_name, 0, footer_top, width, 16, TRUE);
 	MoveWindow(app->footer_url, 0, footer_top + 17, width, 16, TRUE);
+	MoveWindow(app->footer_github, 0, footer_top + 34, width, 16, TRUE);
 
 	/* The list view is a sibling of the tab control (so its notifications
 	 * reach the main window): place it over the tab's display rectangle. */
@@ -1570,19 +1579,25 @@ static void app_on_create(App *app)
 	app->status = CreateWindowExW(0, L"STATIC", L"",
 	                              WS_CHILD | WS_VISIBLE | SS_LEFT | SS_NOPREFIX, 0, 0, 0, 0,
 	                              wnd, HMENU_ID(IDC_STATUS), inst, NULL);
-	/* footer: two centred lines; the address opens the site when clicked */
+	/* footer: "Written by VTSTech", then the site and the repository
+	 * (both open in the browser when clicked) */
 	app->footer_name = CreateWindowExW(0, L"STATIC", L"Written by VTSTech",
 	                                   WS_CHILD | WS_VISIBLE | SS_CENTER | SS_NOPREFIX, 0, 0,
 	                                   0, 0, wnd, HMENU_ID(IDC_FOOTER_NAME), inst, NULL);
-	app->footer_url = CreateWindowExW(0, L"STATIC", L"www.vts-tech.org",
+	app->footer_url = CreateWindowExW(0, L"STATIC", SITE_TEXT,
 	                                  WS_CHILD | WS_VISIBLE | SS_CENTER | SS_NOPREFIX |
 	                                      SS_NOTIFY,
 	                                  0, 0, 0, 0, wnd, HMENU_ID(IDC_FOOTER_URL), inst, NULL);
+	app->footer_github = CreateWindowExW(0, L"STATIC", REPO_TEXT,
+	                                     WS_CHILD | WS_VISIBLE | SS_CENTER | SS_NOPREFIX |
+	                                         SS_NOTIFY,
+	                                     0, 0, 0, 0, wnd, HMENU_ID(IDC_FOOTER_GITHUB), inst,
+	                                     NULL);
 
-	HWND controls[7] = {app->tabs,          app->list,         app->save_btn,
-	                    app->refresh_btn,   app->status,       app->footer_name,
-	                    app->footer_url};
-	for (size_t i = 0; i < 7; i++)
+	HWND controls[8] = {app->tabs,        app->list,       app->save_btn,
+	                    app->refresh_btn, app->status,     app->footer_name,
+	                    app->footer_url,  app->footer_github};
+	for (size_t i = 0; i < 8; i++)
 		SendMessageW(controls[i], WM_SETFONT, (WPARAM)app->font, TRUE);
 
 	app->tip_row = -1;
@@ -1664,10 +1679,13 @@ static LRESULT CALLBACK wnd_proc(HWND wnd, UINT msg, WPARAM wp, LPARAM lp)
 
 	case WM_CTLCOLORSTATIC:
 		/* status line and footer: transparent text on the window
-		 * background; the address in gold */
+		 * background; the two links in gold */
 		if (app) {
+			HWND ctl = (HWND)lp;
 			SetBkMode((HDC)wp, TRANSPARENT);
-			SetTextColor((HDC)wp, ((HWND)lp == app->footer_url) ? C_KEY : C_DIM);
+			SetTextColor((HDC)wp,
+			             (ctl == app->footer_url || ctl == app->footer_github) ? C_KEY
+			                                                                  : C_DIM);
 			return (LRESULT)app->br_bg;
 		}
 		break;
@@ -1723,9 +1741,11 @@ static LRESULT CALLBACK wnd_proc(HWND wnd, UINT msg, WPARAM wp, LPARAM lp)
 		if (app && (HIWORD(wp) == BN_CLICKED || HIWORD(wp) == 1)) {
 			switch (LOWORD(wp)) {
 			case IDC_FOOTER_URL:
-				/* SS_NOTIFY static: STN_CLICKED is 0, like BN_CLICKED */
-				ShellExecuteW(app->wnd, L"open", L"https://www.vts-tech.org/", NULL, NULL,
-				              SW_SHOWNORMAL);
+			case IDC_FOOTER_GITHUB:
+				/* SS_NOTIFY statics: STN_CLICKED is 0, like BN_CLICKED */
+				ShellExecuteW(app->wnd, L"open",
+				              LOWORD(wp) == IDC_FOOTER_URL ? SITE_URL : REPO_URL, NULL,
+				              NULL, SW_SHOWNORMAL);
 				return 0;
 			case IDC_SAVE:
 				if (app->current >= 0)
