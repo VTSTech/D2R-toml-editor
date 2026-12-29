@@ -1,0 +1,4 @@
+# Lives in a subdirectory: scan must recurse.
+[nested.sample]
+enabled = true
+level = 7

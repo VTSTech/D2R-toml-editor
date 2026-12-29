@@ -1,0 +1,35 @@
+# Synthetic fixture: array-of-tables with nested tables after an element,
+# a multi-line array with a comment inside, trailing comments, an empty
+# table, and comment blocks above keys and headers (tooltip tests).
+title = "synthetic"   # trailing comment
+count = 3
+
+[owner]
+# Who owns the list.
+# Second line of the block.
+name = "VTSTech"   # display name
+
+# First hotkey.
+[[hotkeys]]
+keys = "Shift+1"
+players = 1
+
+[hotkeys.meta]
+note = "first"
+
+[[hotkeys]]
+keys = "Shift+2"
+players = 2
+
+[hotkeys.meta]
+note = "second"
+
+[list]
+values = [
+  "one",   # first
+  "two",
+  "three",
+]
+nested = [[1, 2], [3]]
+
+[empty]
