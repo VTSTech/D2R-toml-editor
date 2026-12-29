@@ -1,4 +1,4 @@
-<img width="986" height="673" alt="image" src="https://github.com/user-attachments/assets/c1d40da4-cc7c-4794-b384-02aa44c75098" />
+<img width="986" height="507" alt="image" src="https://github.com/user-attachments/assets/4fc2d4c7-d8ef-4318-adbe-49b834fd136d" />
 
 # toml-editor
 
